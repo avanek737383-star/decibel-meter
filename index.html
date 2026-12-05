@@ -1,0 +1,579 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="theme-color" content="#070b12">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <title>Decibel Meter — Ad-Free SPL</title>
+  <style>
+    :root {
+      --bg: #070b12;
+      --panel: #101826;
+      --panel2: #162133;
+      --border: rgba(148, 163, 184, 0.18);
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --green: #22c55e;
+      --amber: #f59e0b;
+      --red: #ef4444;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0; padding: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif;
+      min-height: 100dvh;
+    }
+    .wrap {
+      max-width: 760px;
+      margin: 0 auto;
+      padding: max(10px, env(safe-area-inset-top)) 14px max(18px, env(safe-area-inset-bottom));
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 700;
+      font-size: 16px;
+    }
+    .dot {
+      width: 9px; height: 9px; border-radius: 50%;
+      background: var(--muted);
+      box-shadow: 0 0 8px currentColor;
+    }
+    .dot.live { background: var(--green); color: var(--green); }
+    .dot.warn { background: var(--amber); color: var(--amber); }
+    .controls {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+    button.btn {
+      background: var(--panel2);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 8px 12px;
+      border-radius: 10px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button.btn.on {
+      background: rgba(34, 197, 94, 0.18);
+      border-color: rgba(34, 197, 94, 0.5);
+      color: #86efac;
+    }
+    .perm-banner {
+      display: none;
+      background: rgba(245, 158, 11, 0.16);
+      border: 1px solid rgba(245, 158, 11, 0.45);
+      color: #fde68a;
+      border-radius: 12px;
+      padding: 10px 12px;
+      font-size: 13px;
+      text-align: center;
+      cursor: pointer;
+    }
+    .dial-card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 16px 12px 14px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+    }
+    svg.dial {
+      width: min(350px, 88vw);
+      height: auto;
+      display: block;
+      filter: drop-shadow(0 12px 24px rgba(0, 0, 0, 0.6));
+    }
+    .zone-pill {
+      padding: 6px 14px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 700;
+      background: rgba(148, 163, 184, 0.15);
+      color: var(--text);
+    }
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+    }
+    .stat {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 12px;
+    }
+    .stat-k {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+    }
+    .stat-v {
+      font-size: 24px;
+      font-weight: 800;
+      margin-top: 4px;
+      font-variant-numeric: tabular-nums;
+    }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 14px;
+    }
+    canvas.chart {
+      width: 100%;
+      height: 165px;
+      display: block;
+      border-radius: 10px;
+      background: #090e17;
+      border: 1px solid var(--border);
+    }
+    .note {
+      font-size: 11px;
+      color: var(--muted);
+      line-height: 1.4;
+      text-align: center;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="topbar">
+      <div class="brand">
+        <span class="dot warn" id="micDot"></span>
+        <span>Decibel Meter</span>
+        <span id="micState" style="font-size:12px; color:var(--muted); font-weight:600;">Starting mic...</span>
+      </div>
+      <div class="controls">
+        <button class="btn on" id="btnWeight">Weight: dBA</button>
+        <button class="btn" id="btnView">Graph: History</button>
+        <button class="btn" id="btnReset">Reset Stats</button>
+      </div>
+    </div>
+
+    <div class="perm-banner" id="permBanner">Tap anywhere to enable Microphone audio recording</div>
+
+    <div class="dial-card">
+      <svg class="dial" viewBox="0 0 300 300">
+        <defs>
+          <linearGradient id="bezelGrad" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#333942"/>
+            <stop offset="50%" stop-color="#14181f"/>
+            <stop offset="100%" stop-color="#2b313a"/>
+          </linearGradient>
+          <radialGradient id="faceGrad" cx="50%" cy="45%" r="55%">
+            <stop offset="0%" stop-color="#ffffff"/>
+            <stop offset="88%" stop-color="#f1f5f9"/>
+            <stop offset="100%" stop-color="#cbd5e1"/>
+          </radialGradient>
+        </defs>
+        <circle cx="150" cy="150" r="144" fill="url(#bezelGrad)" stroke="#090c10" stroke-width="3"/>
+        <circle cx="150" cy="150" r="131" fill="#0f172a"/>
+        <circle cx="150" cy="150" r="127" fill="url(#faceGrad)" stroke="#94a3b8" stroke-width="1.5"/>
+
+        <circle cx="110" cy="147" r="4" fill="#1e293b"/>
+        <path d="M108 147 L112 147 M110 145 L110 149" stroke="#94a3b8" stroke-width="0.9"/>
+        <circle cx="190" cy="147" r="4" fill="#1e293b"/>
+        <path d="M188 147 L192 147 M190 145 L190 149" stroke="#94a3b8" stroke-width="0.9"/>
+
+        <!-- Red danger arc from 85 to 120 dB -->
+        <g id="dialTicks"></g>
+
+        <rect x="94" y="182" width="112" height="32" rx="4" fill="#0f141c" stroke="#334155" stroke-width="2"/>
+        <text id="dialDigital" x="150" y="205" text-anchor="middle" fill="#ff5a36" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="22" font-weight="800">--</text>
+
+        <text id="dialUnit" x="150" y="238" text-anchor="middle" fill="#0f172a" font-size="21" font-weight="900" letter-spacing="1">dBA</text>
+        <text x="150" y="255" text-anchor="middle" fill="#334155" font-size="12" font-weight="800" letter-spacing="2">SPL</text>
+
+        <g id="needle" transform="rotate(-135 150 150)">
+          <polygon points="146,166 154,166 151.6,40 148.4,40" fill="#ef4444" stroke="#991b1b" stroke-width="0.6"/>
+          <circle cx="150" cy="150" r="12" fill="#dc2626" stroke="#991b1b" stroke-width="1.5"/>
+          <circle cx="150" cy="150" r="5" fill="#f87171"/>
+        </g>
+      </svg>
+
+      <div class="zone-pill" id="zoneBadge">Listening...</div>
+    </div>
+
+    <div class="stats-grid">
+      <div class="stat">
+        <div class="stat-k">Min</div>
+        <div class="stat-v" id="stMin">--</div>
+      </div>
+      <div class="stat">
+        <div class="stat-k">Avg (Leq)</div>
+        <div class="stat-v" id="stAvg">--</div>
+      </div>
+      <div class="stat">
+        <div class="stat-k">Peak</div>
+        <div class="stat-v" id="stPeak" style="color: var(--amber);">--</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="stat-k" style="margin-bottom:8px;" id="chartLabel">60-Second Rolling dB Timeline</div>
+      <canvas class="chart" id="chart"></canvas>
+    </div>
+
+    <div class="note">
+      100% browser-local Web Audio API (nothing recorded or uploaded). Medium response weighting.
+    </div>
+  </div>
+
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const NS = 'http://www.w3.org/2000/svg';
+  const canvas = $('chart');
+  const ctx = canvas.getContext('2d');
+
+  const MIN_DB = 20;
+  const MAX_DB = 120;
+  const MEDIUM_TAU = 0.45; // fixed medium response between fast (0.125s) and slow (1.0s)
+
+  let audioCtx = null;
+  let micStream = null;
+  let analyser = null;
+  let timeBuf = null;
+  let freqBuf = null;
+  let wakeLock = null;
+  let startingMic = false;
+
+  let weightMode = 'A';
+  let viewMode = 'history';
+
+  let smoothDb = null;
+  let minDb = null;
+  let peakDb = null;
+  let energySum = 0;
+  let energyCount = 0;
+  const history = [];
+  let lastLogMs = 0;
+
+  // Build Auto Meter style decibel dial (20 to 120 dB)
+  function buildDial() {
+    const g = $('dialTicks');
+    g.innerHTML = '';
+    for (let v = MIN_DB; v <= MAX_DB; v += 2) {
+      const frac = (v - MIN_DB) / (MAX_DB - MIN_DB);
+      const deg = -135 + frac * 270;
+      const rad = (deg - 90) * Math.PI / 180;
+      const isMajor = (v % 20 === 0);
+      const isMid = !isMajor && (v % 10 === 0);
+
+      const rOut = 122;
+      const rIn = isMajor ? 102 : (isMid ? 109 : 114);
+      const x1 = 150 + Math.cos(rad) * rIn;
+      const y1 = 150 + Math.sin(rad) * rIn;
+      const x2 = 150 + Math.cos(rad) * rOut;
+      const y2 = 150 + Math.sin(rad) * rOut;
+
+      const line = document.createElementNS(NS, 'line');
+      line.setAttribute('x1', x1.toFixed(1));
+      line.setAttribute('y1', y1.toFixed(1));
+      line.setAttribute('x2', x2.toFixed(1));
+      line.setAttribute('y2', y2.toFixed(1));
+      line.setAttribute('stroke', v >= 85 ? '#dc2626' : '#0f172a');
+      line.setAttribute('stroke-width', isMajor ? '3.2' : (isMid ? '2.0' : '1.1'));
+      g.appendChild(line);
+
+      if (isMajor || isMid) {
+        const rTxt = isMajor ? 84 : 92;
+        const tx = 150 + Math.cos(rad) * rTxt;
+        const ty = 150 + Math.sin(rad) * rTxt + (isMajor ? 6 : 4);
+        const txt = document.createElementNS(NS, 'text');
+        txt.setAttribute('x', tx.toFixed(1));
+        txt.setAttribute('y', ty.toFixed(1));
+        txt.setAttribute('text-anchor', 'middle');
+        txt.setAttribute('fill', v >= 85 ? '#b91c1c' : '#0f172a');
+        txt.setAttribute('font-family', '-apple-system, BlinkMacSystemFont, "Arial Black", sans-serif');
+        txt.setAttribute('font-weight', '900');
+        txt.setAttribute('font-size', isMajor ? '17' : '11');
+        txt.textContent = String(v);
+        g.appendChild(txt);
+      }
+    }
+  }
+  buildDial();
+
+  async function requestWakeLock() {
+    try {
+      if ('wakeLock' in navigator && !wakeLock) {
+        wakeLock = await navigator.wakeLock.request('screen');
+        wakeLock.addEventListener('release', () => { wakeLock = null; });
+      }
+    } catch (_) {}
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') requestWakeLock();
+  });
+
+  function buildAudioChain(stream) {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!audioCtx) audioCtx = new Ctx();
+    if (audioCtx.state === 'suspended') {
+      audioCtx.resume().catch(() => {});
+    }
+
+    const src = audioCtx.createMediaStreamSource(stream);
+    analyser = audioCtx.createAnalyser();
+    analyser.fftSize = 2048;
+    analyser.smoothingTimeConstant = 0.25;
+
+    // Zero-gain sink keeps WebKit/Safari pulling audio frames into AnalyserNode
+    const silentSink = audioCtx.createGain();
+    silentSink.gain.value = 0;
+
+    const hp1 = audioCtx.createBiquadFilter();
+    hp1.type = 'highpass'; hp1.frequency.value = 20.6; hp1.Q.value = 0.7;
+    const hp2 = audioCtx.createBiquadFilter();
+    hp2.type = 'highpass'; hp2.frequency.value = 107.7; hp2.Q.value = 0.7;
+    const hp3 = audioCtx.createBiquadFilter();
+    hp3.type = 'highpass'; hp3.frequency.value = 737.9; hp3.Q.value = 0.5;
+    const lp1 = audioCtx.createBiquadFilter();
+    lp1.type = 'lowpass'; lp1.frequency.value = 12194; lp1.Q.value = 0.7;
+    const presence = audioCtx.createBiquadFilter();
+    presence.type = 'peaking'; presence.frequency.value = 2500; presence.Q.value = 0.9; presence.gain.value = 1.3;
+
+    window._connectChain = () => {
+      try {
+        src.disconnect();
+        hp1.disconnect(); hp2.disconnect(); hp3.disconnect(); lp1.disconnect(); presence.disconnect();
+        analyser.disconnect();
+      } catch (_) {}
+      if (weightMode === 'A') {
+        src.connect(hp1);
+        hp1.connect(hp2);
+        hp2.connect(hp3);
+        hp3.connect(lp1);
+        lp1.connect(presence);
+        presence.connect(analyser);
+      } else {
+        src.connect(analyser);
+      }
+      analyser.connect(silentSink);
+      silentSink.connect(audioCtx.destination);
+    };
+    window._connectChain();
+
+    timeBuf = new Float32Array(analyser.fftSize);
+    freqBuf = new Uint8Array(analyser.frequencyBinCount);
+  }
+
+  async function startMic() {
+    requestWakeLock();
+    if (audioCtx && audioCtx.state === 'suspended') {
+      try { await audioCtx.resume(); } catch (_) {}
+    }
+    if (micStream || startingMic) return;
+    startingMic = true;
+    try {
+      try {
+        micStream = await navigator.mediaDevices.getUserMedia({
+          audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+          video: false
+        });
+      } catch (_) {
+        micStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+      }
+      sessionStorage.setItem('perm_mic', 'granted');
+      buildAudioChain(micStream);
+      $('permBanner').style.display = 'none';
+      $('micDot').className = 'dot live';
+      $('micState').textContent = 'Recording Live';
+    } catch (err) {
+      sessionStorage.setItem('perm_mic', 'prompt');
+      $('micDot').className = 'dot warn';
+      $('micState').textContent = 'Tap to Enable Mic';
+      $('permBanner').style.display = 'block';
+    } finally {
+      startingMic = false;
+    }
+  }
+
+  // Unlock AudioContext / mic on first gesture if browser requires user interaction
+  const unlock = () => {
+    requestWakeLock();
+    if (audioCtx && audioCtx.state === 'suspended') {
+      audioCtx.resume().then(() => {
+        if (micStream) {
+          $('permBanner').style.display = 'none';
+          $('micDot').className = 'dot live';
+          $('micState').textContent = 'Recording Live';
+        }
+      }).catch(() => {});
+    }
+    if (!micStream) startMic();
+  };
+  window.addEventListener('pointerdown', unlock, { passive: true });
+  $('permBanner').onclick = unlock;
+
+  $('btnWeight').onclick = () => {
+    weightMode = weightMode === 'A' ? 'C' : 'A';
+    $('btnWeight').textContent = weightMode === 'A' ? 'Weight: dBA' : 'Weight: dBC (Flat)';
+    $('dialUnit').textContent = weightMode === 'A' ? 'dBA' : 'dBC';
+    if (window._connectChain) window._connectChain();
+  };
+
+  $('btnView').onclick = () => {
+    viewMode = viewMode === 'history' ? 'spectrum' : 'history';
+    $('btnView').textContent = viewMode === 'history' ? 'Graph: History' : 'Graph: Spectrum';
+    $('chartLabel').textContent = viewMode === 'history'
+      ? '60-Second Rolling dB Timeline'
+      : 'Real-Time Frequency Spectrum';
+  };
+
+  $('btnReset').onclick = () => {
+    minDb = null; peakDb = null; energySum = 0; energyCount = 0;
+    $('stMin').textContent = '--';
+    $('stAvg').textContent = '--';
+    $('stPeak').textContent = '--';
+  };
+
+  function zoneInfo(db) {
+    if (db < 40) return ['Quiet / Whisper', 'rgba(34, 197, 94, 0.2)', '#86efac'];
+    if (db < 60) return ['Normal Room / Conversation', 'rgba(56, 189, 248, 0.2)', '#7dd3fc'];
+    if (db < 75) return ['Busy Road / Cabin Noise', 'rgba(56, 189, 248, 0.2)', '#7dd3fc'];
+    if (db < 85) return ['Loud — Extended Exposure Caution', 'rgba(245, 158, 11, 0.22)', '#fcd34d'];
+    return ['Hearing Risk (85+ dB NIOSH)', 'rgba(239, 68, 68, 0.24)', '#fca5a5'];
+  }
+
+  function drawChart() {
+    const w = canvas.clientWidth, h = canvas.clientHeight;
+    if (canvas.width !== w || canvas.height !== h) {
+      canvas.width = w; canvas.height = h;
+    }
+    ctx.clearRect(0, 0, w, h);
+
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.14)';
+    ctx.lineWidth = 1;
+    for (const ref of [40, 60, 80, 100]) {
+      const y = h - ((ref - MIN_DB) / (MAX_DB - MIN_DB)) * h;
+      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+      ctx.fillStyle = 'rgba(148, 163, 184, 0.6)';
+      ctx.font = '11px -apple-system, sans-serif';
+      ctx.fillText(String(ref), 6, y - 3);
+    }
+
+    if (viewMode === 'spectrum' && analyser && freqBuf) {
+      analyser.getByteFrequencyData(freqBuf);
+      const bars = 48;
+      const bw = w / bars;
+      for (let i = 0; i < bars; i++) {
+        const idx = Math.floor((i / bars) * (freqBuf.length * 0.45));
+        const val = freqBuf[idx] / 255;
+        const bh = val * (h - 12);
+        ctx.fillStyle = val > 0.75 ? '#ef4444' : (val > 0.5 ? '#f59e0b' : '#38bdf8');
+        ctx.fillRect(i * bw + 1, h - bh, Math.max(2, bw - 2), bh);
+      }
+      return;
+    }
+
+    if (history.length < 2) return;
+    const now = Date.now();
+    const spanMs = 60000;
+    ctx.strokeStyle = '#38bdf8';
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    let first = true;
+    for (const pt of history) {
+      const x = ((pt.ts - (now - spanMs)) / spanMs) * w;
+      const y = Math.max(4, Math.min(h - 4, h - ((pt.db - MIN_DB) / (MAX_DB - MIN_DB)) * h));
+      if (first) { ctx.moveTo(x, y); first = false; }
+      else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+  }
+
+  let lastFrameMs = performance.now();
+  function tick(nowMs) {
+    const dt = Math.max(0.01, (nowMs - lastFrameMs) / 1000);
+    lastFrameMs = nowMs;
+
+    if (audioCtx && audioCtx.state === 'suspended' && micStream) {
+      $('permBanner').style.display = 'block';
+      $('micDot').className = 'dot warn';
+      $('micState').textContent = 'Tap to Resume Audio';
+    }
+
+    if (analyser && timeBuf && audioCtx && audioCtx.state === 'running') {
+      analyser.getFloatTimeDomainData(timeBuf);
+      let sumSq = 0;
+      for (let i = 0; i < timeBuf.length; i++) sumSq += timeBuf[i] * timeBuf[i];
+      const rms = Math.sqrt(sumSq / timeBuf.length);
+
+      if (rms > 1e-7) {
+        $('permBanner').style.display = 'none';
+        $('micDot').className = 'dot live';
+        $('micState').textContent = 'Recording Live';
+
+        const dbfs = 20 * Math.log10(rms);
+        const instDb = Math.max(MIN_DB, Math.min(MAX_DB, dbfs + 100));
+        const alpha = 1 - Math.exp(-dt / MEDIUM_TAU);
+        smoothDb = smoothDb === null ? instDb : smoothDb * (1 - alpha) + instDb * alpha;
+
+        if (minDb === null || smoothDb < minDb) minDb = smoothDb;
+        if (peakDb === null || smoothDb > peakDb) peakDb = smoothDb;
+        energySum += Math.pow(10, smoothDb / 10);
+        energyCount += 1;
+        const leq = 10 * Math.log10(energySum / energyCount);
+
+        $('dialDigital').textContent = smoothDb.toFixed(1);
+        $('stMin').textContent = minDb.toFixed(1);
+        $('stAvg').textContent = leq.toFixed(1);
+        $('stPeak').textContent = peakDb.toFixed(1);
+
+        const frac = Math.max(0, Math.min(1, (smoothDb - MIN_DB) / (MAX_DB - MIN_DB)));
+        const deg = -135 + frac * 270;
+        $('needle').setAttribute('transform', `rotate(${deg.toFixed(1)} 150 150)`);
+
+        const [zTxt, zBg, zCol] = zoneInfo(smoothDb);
+        const zb = $('zoneBadge');
+        zb.textContent = zTxt;
+        zb.style.background = zBg;
+        zb.style.color = zCol;
+
+        const now = Date.now();
+        if (now - lastLogMs >= 180) {
+          lastLogMs = now;
+          history.push({ ts: now, db: smoothDb });
+          while (history.length && now - history[0].ts > 60000) history.shift();
+        }
+      }
+    }
+
+    drawChart();
+    requestAnimationFrame(tick);
+  }
+
+  requestWakeLock();
+  startMic();
+  requestAnimationFrame(tick);
+})();
+</script>
+</body>
+</html>
