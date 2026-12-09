@@ -160,6 +160,11 @@
       text-align: center;
     }
 
+    .device-row { display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin:2px 0 12px; }
+    .device-row select { flex:1 1 220px; background:var(--panel); color:var(--text); border:1px solid var(--border); border-radius:8px; padding:7px 10px; font-size:13px; font-weight:600; }
+    .cal-ctl { display:flex; gap:6px; align-items:center; }
+    .cal-ctl .cal-val { font-size:12px; color:var(--muted); font-weight:700; min-width:86px; text-align:center; }
+
     /* Auto light theme (Dec 7, 2026): follows system appearance */
     @media (prefers-color-scheme: light) {
       :root {
@@ -194,6 +199,15 @@
         <button class="btn" id="btnView">Graph: History</button>
         <button class="btn" id="btnReset">Reset Stats</button>
       </div>
+    </div>
+
+    <div class="device-row">
+      <select id="micSelect" aria-label="Microphone input"><option value="">Default microphone</option></select>
+      <span class="cal-ctl">
+        <button class="btn" id="calDown" type="button" aria-label="Calibration down">&minus;</button>
+        <span class="cal-val" id="calVal">Cal +0.0 dB</span>
+        <button class="btn" id="calUp" type="button" aria-label="Calibration up">+</button>
+      </span>
     </div>
 
     <div class="perm-banner" id="permBanner">Tap anywhere to enable Microphone audio recording</div>
@@ -282,6 +296,8 @@
   let timeBuf = null;
   let freqBuf = null;
   let wakeLock = null;
+  let calOffset = parseFloat(localStorage.getItem('dm_cal_offset') || '0') || 0;
+  let selectedDeviceId = localStorage.getItem('dm_device_id') || '';
   let startingMic = false;
 
   let weightMode = 'A';
@@ -427,19 +443,22 @@
     if (micStream || startingMic) return;
     startingMic = true;
     try {
+      const want = { echoCancellation: false, noiseSuppression: false, autoGainControl: false };
+      if (selectedDeviceId) want.deviceId = { exact: selectedDeviceId };
       try {
+        micStream = await navigator.mediaDevices.getUserMedia({ audio: want, video: false });
+      } catch (_) {
         micStream = await navigator.mediaDevices.getUserMedia({
-          audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+          audio: selectedDeviceId ? { deviceId: { exact: selectedDeviceId } } : true,
           video: false
         });
-      } catch (_) {
-        micStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
       }
       sessionStorage.setItem('perm_mic', 'granted');
       buildAudioChain(micStream);
       $('permBanner').style.display = 'none';
       $('micDot').className = 'dot live';
-      $('micState').textContent = 'Recording Live';
+      $('micState').textContent = 'Stop Monitoring';
+      void refreshDevices();
     } catch (err) {
       sessionStorage.setItem('perm_mic', 'prompt');
       $('micDot').className = 'dot warn';
@@ -459,6 +478,39 @@
     }
   }
 
+  function stopMic() {
+    if (micStream) { micStream.getTracks().forEach(t => { try { t.stop(); } catch (_) {} }); micStream = null; }
+    analyser = null;
+    if (audioCtx && audioCtx.state === 'running') audioCtx.suspend().catch(() => {});
+    silentSince = null; silentWarned = false;
+    $('micDot').className = 'dot warn';
+    $('micState').textContent = 'Enable Microphone';
+    const zb = $('zoneBadge');
+    zb.textContent = 'Microphone Off'; zb.style.background = ''; zb.style.color = '';
+    $('needle').setAttribute('transform', 'rotate(-150 150 150)');
+    hideBanner();
+  }
+
+  async function refreshDevices() {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return;
+    try {
+      const devs = await navigator.mediaDevices.enumerateDevices();
+      const mics = devs.filter(d => d.kind === 'audioinput');
+      const sel = $('micSelect');
+      sel.innerHTML = '';
+      const def = document.createElement('option');
+      def.value = ''; def.textContent = 'Default microphone';
+      sel.appendChild(def);
+      mics.forEach((d, i) => {
+        const o = document.createElement('option');
+        o.value = d.deviceId;
+        o.textContent = d.label || ('Microphone ' + (i + 1));
+        sel.appendChild(o);
+      });
+      sel.value = [...sel.options].some(o => o.value === selectedDeviceId) ? selectedDeviceId : '';
+    } catch (_) {}
+  }
+
   // Unlock AudioContext / mic on first gesture if browser requires user interaction
   const unlock = () => {
     requestWakeLock();
@@ -468,7 +520,7 @@
         if (micStream) {
           $('permBanner').style.display = 'none';
           $('micDot').className = 'dot live';
-          $('micState').textContent = 'Recording Live';
+          $('micState').textContent = 'Stop Monitoring';
         }
       }).catch(() => {});
     }
@@ -477,7 +529,34 @@
   window.addEventListener('pointerdown', unlock, { passive: true });
   $('permBanner').onclick = unlock;
   $('micState').addEventListener('pointerdown', e => e.stopPropagation());
-  $('micState').onclick = unlock;
+  $('micState').onclick = () => {
+    if (micStream && audioCtx && audioCtx.state === 'running') stopMic();
+    else unlock();
+  };
+  $('micSelect').onchange = () => {
+    selectedDeviceId = $('micSelect').value;
+    try { localStorage.setItem('dm_device_id', selectedDeviceId); } catch (_) {}
+    if (micStream) {
+      micStream.getTracks().forEach(t => { try { t.stop(); } catch (_) {} });
+      micStream = null; analyser = null;
+      startMic();
+    }
+  };
+  if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) {
+    navigator.mediaDevices.addEventListener('devicechange', () => void refreshDevices());
+  }
+  void refreshDevices();
+  const renderCal = () => { $('calVal').textContent = 'Cal ' + (calOffset >= 0 ? '+' : '') + calOffset.toFixed(1) + ' dB'; };
+  const bumpCal = delta => {
+    calOffset = Math.max(-30, Math.min(30, Math.round((calOffset + delta) * 2) / 2));
+    try { localStorage.setItem('dm_cal_offset', String(calOffset)); } catch (_) {}
+    renderCal();
+    minDb = null; peakDb = null; energySum = 0; energyCount = 0;
+    $('stMin').textContent = '--'; $('stAvg').textContent = '--'; $('stPeak').textContent = '--';
+  };
+  $('calDown').onclick = () => bumpCal(-0.5);
+  $('calUp').onclick = () => bumpCal(0.5);
+  renderCal();
 
   $('btnWeight').onclick = () => {
     weightMode = weightMode === 'A' ? 'C' : 'A';
@@ -589,10 +668,9 @@
         silentSince = null; silentWarned = false;
         $('permBanner').style.display = 'none';
         $('micDot').className = 'dot live';
-        $('micState').textContent = 'Recording Live';
 
         const dbfs = 20 * Math.log10(rms);
-        const instDb = Math.max(MIN_DB, Math.min(MAX_DB, dbfs + 100));
+        const instDb = Math.max(MIN_DB, Math.min(MAX_DB, dbfs + 100 + calOffset));
         const alpha = 1 - Math.exp(-dt / MEDIUM_TAU);
         smoothDb = smoothDb === null ? instDb : smoothDb * (1 - alpha) + instDb * alpha;
 
