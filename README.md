@@ -19,3 +19,6 @@ Version: see `VERSION`.
 - `VERSION` — version tracker
 
 Runtime logs (`server.log`, `server-error.log`) and dated `.bak-*` files stay on the NUC only. Code scanned for embedded credentials Dec 5, 2026: none found; the service uses no API keys or tokens. This repo is canonical as of Dec 14, 2026 (local NUC history, initd preserved from the earlier audited snapshot).
+
+## Changelog
+- v1.2.0 (Dec 15, 2026): Service Launcher hub redesign — embedded top padding clears the Awake/X overlay, page is its own momentum scroll container, phone controls centered on one line, prominent Enable Microphone button, and an honest mic error flow (error named, Retry microphone button, open-directly fallback) replacing the old "tapping will never start it" dead end. Regression tests in `test_decibel_meter.py`.

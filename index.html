@@ -9,6 +9,7 @@
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="icon" href="/icon.svg" type="image/svg+xml">
   <title>Decibel Meter — Ad-Free SPL</title>
+  <script>if (window.self !== window.top) document.documentElement.classList.add('embedded');</script>
   <style>
     :root {
       color-scheme: light dark;
@@ -29,8 +30,21 @@
       background: var(--bg);
       color: var(--text);
       font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif;
-      min-height: 100dvh;
+      height: 100%;
     }
+    /* Own scroll container: inside the Service Launcher's fixed viewer
+       frame on iOS a plain document can refuse touch scrolling; an
+       explicit overflow region with momentum scrolling always can, and
+       overscroll containment keeps the hub behind it still. */
+    body {
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      overscroll-behavior: contain;
+      touch-action: pan-y;
+    }
+    /* Clear the launcher Awake/X row when embedded: that row sits below
+       the safe-area inset, so the top padding must too. */
+    html.embedded .wrap { padding-top: calc(env(safe-area-inset-top) + 76px); }
     .wrap {
       max-width: 1180px;
       margin: 0 auto;
@@ -81,16 +95,52 @@
       border-color: rgba(34, 197, 94, 0.5);
       color: #86efac;
     }
+    #micState {
+      font-size: 13px; font-weight: 800; cursor: pointer;
+      color: #052e16; background: var(--green);
+      border: 1px solid rgba(34, 197, 94, 0.65);
+      border-radius: 999px; padding: 8px 14px; min-height: 38px;
+      white-space: nowrap;
+    }
     .perm-banner {
       display: none;
       background: rgba(245, 158, 11, 0.16);
       border: 1px solid rgba(245, 158, 11, 0.45);
       color: #fde68a;
       border-radius: 12px;
-      padding: 10px 12px;
+      padding: 12px;
       font-size: 13px;
+      line-height: 1.45;
       text-align: center;
-      cursor: pointer;
+    }
+    .perm-actions {
+      display: flex; gap: 8px; flex-wrap: wrap;
+      justify-content: center; margin-top: 10px;
+    }
+    .perm-actions button, .perm-actions a {
+      font-size: 13px; font-weight: 700; cursor: pointer;
+      border-radius: 999px; padding: 8px 14px; min-height: 38px;
+      display: inline-flex; align-items: center; text-decoration: none;
+    }
+    .perm-actions button {
+      color: #052e16; background: var(--green);
+      border: 1px solid rgba(34, 197, 94, 0.65);
+    }
+    .perm-actions a {
+      color: var(--text); background: var(--panel2);
+      border: 1px solid var(--border);
+    }
+    /* Phone: brand centered, the three controls centered on one line,
+       mic picker + auto-calibrated on the next — nothing wraps under
+       the launcher overlay. */
+    @media (max-width: 640px) {
+      .topbar { flex-direction: column; align-items: center; }
+      .brand { justify-content: center; flex-wrap: wrap; }
+      .controls { flex-wrap: nowrap; justify-content: center; width: 100%; }
+      .controls .btn { flex: 1 1 0; padding: 9px 4px; font-size: 12px; white-space: nowrap; }
+      .device-row { flex-wrap: nowrap; }
+      .device-row select { flex: 1 1 auto; min-width: 0; }
+      .auto-cal { white-space: nowrap; }
     }
     .dial-card {
       background: var(--panel);
@@ -204,7 +254,7 @@
       <div class="brand">
         <span class="dot warn" id="micDot"></span>
         <span>Decibel Meter</span>
-        <button id="micState" type="button" style="font-size:12px; color:var(--accent); font-weight:700; background:none; border:1px solid var(--border); border-radius:999px; padding:3px 10px; cursor:pointer;">Enable Microphone</button>
+        <button id="micState" type="button">Enable Microphone</button>
       </div>
       <div class="controls">
         <button class="btn on" id="btnWeight">Weight: dBA</button>
@@ -218,7 +268,13 @@
       <span class="auto-cal" title="Fixed reference calibration is applied automatically">Auto-calibrated</span>
     </div>
 
-    <div class="perm-banner" id="permBanner">Tap anywhere to enable Microphone audio recording</div>
+    <div class="perm-banner" id="permBanner" role="alert">
+      <span id="permMsg">Tap Enable Microphone to start measuring.</span>
+      <div class="perm-actions">
+        <button id="permRetry" type="button">Retry microphone</button>
+        <a id="permDirect" href="/" target="_blank" rel="noopener">Open Decibel Meter directly &#8599;</a>
+      </div>
+    </div>
 
     <div class="dial-row">
     <div class="dial-card clock-card" aria-label="Analog chronometer clock">
@@ -397,8 +453,8 @@
 
   // Screen-awake is handled by the Service Launcher master toggle.
 
-  const BLOCKED_MSG = 'The microphone is blocked for this site, so tapping will never start it. In Safari: use Safari \u2192 Settings for This Website (or the icon at the left of the address bar) and set Microphone to Allow, then tap Enable Microphone.';
-  function showBanner(msg) { const b = $('permBanner'); if (msg) b.textContent = msg; b.style.display = 'block'; }
+  const BLOCKED_MSG = 'Microphone blocked (NotAllowedError). If Safari never asked, reload the Service Launcher so its viewer can delegate the mic, then tap Retry microphone. If Safari did ask and it was declined, allow Microphone for this site in Safari\u2019s page settings \u2014 or open the meter directly below \u2014 then tap Retry microphone.';
+  function showBanner(msg) { const b = $('permBanner'); if (msg) $('permMsg').textContent = msg; b.style.display = 'block'; }
   function hideBanner() { $('permBanner').style.display = 'none'; }
   function ensureCtx() {
     const Ctx = window.AudioContext || window.webkitAudioContext;
@@ -501,10 +557,13 @@
         showBanner(BLOCKED_MSG);
       } else if (ename === 'NotFoundError' || ename === 'OverconstrainedError') {
         $('micState').textContent = 'No Microphone Found';
-        showBanner('No microphone was found on this device. Connect one, then tap Enable Microphone.');
+        showBanner('No microphone was found on this device (' + ename + '). Connect one, then tap Retry microphone.');
+      } else if (ename === 'NotReadableError' || ename === 'AbortError') {
+        $('micState').textContent = 'Microphone Busy';
+        showBanner('The microphone is busy or unreadable (' + ename + ') \u2014 another app or call may be using it. Close that, then tap Retry microphone.');
       } else {
         $('micState').textContent = 'Enable Microphone';
-        showBanner('Microphone did not start (' + (ename || 'unknown error') + '). Tap Enable Microphone to try again.');
+        showBanner('Microphone did not start (' + (ename || 'unknown error') + '). Tap Retry microphone to try again.');
       }
     } finally {
       startingMic = false;
@@ -560,7 +619,9 @@
     if (!micStream) startMic();
   };
   window.addEventListener('pointerdown', unlock, { passive: true });
-  $('permBanner').onclick = unlock;
+  $('permDirect').href = location.href;
+  $('permRetry').addEventListener('pointerdown', e => e.stopPropagation());
+  $('permRetry').onclick = unlock;
   $('micState').addEventListener('pointerdown', e => e.stopPropagation());
   $('micState').onclick = () => {
     if (micStream && audioCtx && audioCtx.state === 'running') stopMic();
@@ -769,7 +830,9 @@
     lastFrameMs = nowMs;
 
     if (audioCtx && audioCtx.state === 'suspended' && micStream) {
-      $('permBanner').style.display = 'block';
+      if ($('permBanner').style.display !== 'block') {
+        showBanner('Audio paused while the page was in the background. Tap Retry microphone to resume measuring.');
+      }
       $('micDot').className = 'dot warn';
       $('micState').textContent = 'Tap to Resume Audio';
     }
@@ -787,7 +850,7 @@
           $('micDot').className = 'dot warn';
           $('micState').textContent = 'Mic Silent - Check Input';
           $('zoneBadge').textContent = 'No Signal';
-          showBanner('The microphone is connected but completely silent. Check the input device (System Settings \u2192 Sound \u2192 Input) and that another app is not holding it, then tap Enable Microphone.');
+          showBanner('The microphone is connected but completely silent. Check the selected input above and that another app is not holding it, then tap Retry microphone.');
         }
       }
 

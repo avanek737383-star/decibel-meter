@@ -50,7 +50,12 @@ class Handler(BaseHTTPRequestHandler):
             with open(os.path.join(BASE_DIR, "index.html"), "rb") as f:
                 self._send(200, "text/html; charset=utf-8", f.read())
         elif path == "/healthz":
-            self._send(200, "application/json", json.dumps({"ok": True, "service": "decibel-meter", "port": PORT}))
+            try:
+                version = open(os.path.join(BASE_DIR, "VERSION")).read().strip()
+            except OSError:
+                version = "unknown"
+            self._send(200, "application/json", json.dumps(
+                {"ok": True, "service": "decibel-meter", "port": PORT, "version": version}))
         elif path == "/icon.svg":
             self._send(200, "image/svg+xml", ICON_SVG)
         elif path == "/manifest.webmanifest":
