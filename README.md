@@ -10,3 +10,12 @@ Ad-free browser sound level meter, persistent on Andrew's NUC behind Tailscale S
 
 Version: see `VERSION`.
 - Timeline x-axis in seconds (-60s to now), 30 minutes of history retained: drag/swipe/wheel to scroll back while live data keeps appending; swipe to the end or tap Live to relock autoscroll. Pausing the mic freezes the timeline; resuming continues where it left off.
+
+## Files
+
+- `server.py` — Python service (serves the page)
+- `index.html` — single-page Web Audio meter UI
+- `decibel-meter.initd` — OpenRC service definition (installed at `/etc/init.d/decibel-meter` on the NUC)
+- `VERSION` — version tracker
+
+Runtime logs (`server.log`, `server-error.log`) and dated `.bak-*` files stay on the NUC only. Code scanned for embedded credentials Dec 5, 2026: none found; the service uses no API keys or tokens. This repo is canonical as of Dec 14, 2026 (local NUC history, initd preserved from the earlier audited snapshot).
