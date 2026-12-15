@@ -32,7 +32,7 @@
       min-height: 100dvh;
     }
     .wrap {
-      max-width: 760px;
+      max-width: 1180px;
       margin: 0 auto;
       padding: max(10px, env(safe-area-inset-top)) 14px max(18px, env(safe-area-inset-bottom));
       display: flex;
@@ -145,7 +145,7 @@
       border-radius: 18px;
       padding: 14px;
     }
-    canvas.chart {
+    canvas.chart { touch-action: pan-y; cursor: grab;
       width: 100%;
       height: 165px;
       display: block;
@@ -165,6 +165,18 @@
     .cal-ctl { display:flex; gap:6px; align-items:center; }
     .cal-ctl .cal-val { font-size:12px; color:var(--muted); font-weight:700; min-width:86px; text-align:center; }
 
+    .dial-row { display:grid; grid-template-columns:1fr; gap:12px; }
+    .clock-card { display:none; }
+    .clock-digital { font-size:22px; font-weight:800; font-variant-numeric:tabular-nums; }
+    .clock-date { font-size:13px; color:var(--muted); font-weight:700; }
+    .chrono-row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; justify-content:center; }
+    .chrono-readout { font-family:ui-monospace,Menlo,monospace; font-size:15px; font-weight:800; min-width:104px; text-align:center; }
+    .auto-cal { font-size:12px; color:var(--muted); font-weight:700; border:1px solid var(--border); border-radius:999px; padding:6px 10px; }
+    @media (min-width: 900px), (orientation: landscape) and (min-width: 700px) and (max-height: 620px) {
+      .dial-row { grid-template-columns:1fr 1fr; align-items:stretch; }
+      .clock-card { display:flex; }
+      svg.dial { width:min(420px,42vw); }
+    }
     /* Auto light theme (Dec 7, 2026): follows system appearance */
     @media (prefers-color-scheme: light) {
       :root {
@@ -203,15 +215,36 @@
 
     <div class="device-row">
       <select id="micSelect" aria-label="Microphone input"><option value="">Default microphone</option></select>
-      <span class="cal-ctl">
-        <button class="btn" id="calDown" type="button" aria-label="Calibration down">&minus;</button>
-        <span class="cal-val" id="calVal">Cal +0.0 dB</span>
-        <button class="btn" id="calUp" type="button" aria-label="Calibration up">+</button>
-      </span>
+      <span class="auto-cal" title="Fixed reference calibration is applied automatically">Auto-calibrated</span>
     </div>
 
     <div class="perm-banner" id="permBanner">Tap anywhere to enable Microphone audio recording</div>
 
+    <div class="dial-row">
+    <div class="dial-card clock-card" aria-label="Analog chronometer clock">
+      <svg class="dial" viewBox="0 0 300 300" role="img" aria-label="Analog clock">
+        <circle cx="150" cy="150" r="144" fill="url(#bezelGrad)" stroke="#090c10" stroke-width="3"/>
+        <circle cx="150" cy="150" r="127" fill="url(#faceGrad)" stroke="#94a3b8" stroke-width="1.5"/>
+        <g id="clockTicks"></g>
+        <circle cx="150" cy="92" r="34" fill="none" stroke="#94a3b8" stroke-width="1.5"/>
+        <text x="150" y="118" text-anchor="middle" fill="#334155" font-size="10" font-weight="800">CHRONO MIN</text>
+        <g id="chronoMinHand"><line x1="150" y1="98" x2="150" y2="66" stroke="#b45309" stroke-width="3" stroke-linecap="round"/></g>
+        <circle cx="150" cy="208" r="34" fill="none" stroke="#94a3b8" stroke-width="1.5"/>
+        <text x="150" y="234" text-anchor="middle" fill="#334155" font-size="10" font-weight="800">CHRONO SEC</text>
+        <g id="chronoSecHand"><line x1="150" y1="214" x2="150" y2="182" stroke="#b45309" stroke-width="3" stroke-linecap="round"/></g>
+        <g id="hourHand"><polygon points="145,158 155,158 152,82 148,82" fill="#0f172a"/></g>
+        <g id="minuteHand"><polygon points="146,162 154,162 151.5,48 148.5,48" fill="#1e293b"/></g>
+        <g id="secondHand"><line x1="150" y1="172" x2="150" y2="42" stroke="#dc2626" stroke-width="2.5" stroke-linecap="round"/></g>
+        <circle cx="150" cy="150" r="9" fill="#0f172a"/><circle cx="150" cy="150" r="4" fill="#f8fafc"/>
+      </svg>
+      <div class="clock-digital" id="clockDigital">--:--:--</div>
+      <div class="clock-date" id="clockDate"></div>
+      <div class="chrono-row">
+        <button class="btn" id="chronoToggle" type="button">Start Chrono</button>
+        <span class="chrono-readout" id="chronoReadout">00:00.0</span>
+        <button class="btn" id="chronoReset" type="button">Reset</button>
+      </div>
+    </div>
     <div class="dial-card">
       <svg class="dial" viewBox="0 0 300 300">
         <defs>
@@ -235,7 +268,7 @@
         <circle cx="190" cy="147" r="4" fill="#1e293b"/>
         <path d="M188 147 L192 147 M190 145 L190 149" stroke="#94a3b8" stroke-width="0.9"/>
 
-        <!-- Red danger arc from 85 to 120 dB -->
+        <!-- Scale tops out at 60 dB: balanced-room range -->
         <g id="dialTicks"></g>
 
         <rect x="100" y="168" width="100" height="28" rx="4" fill="#0f141c" stroke="#334155" stroke-width="2"/>
@@ -252,6 +285,7 @@
       </svg>
 
       <div class="zone-pill" id="zoneBadge">Microphone Off</div>
+    </div>
     </div>
 
     <div class="stats-grid">
@@ -270,12 +304,12 @@
     </div>
 
     <div class="card">
-      <div class="stat-k" style="margin-bottom:8px;" id="chartLabel">60-Second Rolling dB Timeline</div>
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;"><div class="stat-k" id="chartLabel">dB Timeline — drag to scroll back</div><button class="btn" id="btnLive" type="button" style="display:none;padding:4px 10px;">&#9654; Live</button></div>
       <canvas class="chart" id="chart"></canvas>
     </div>
 
     <div class="note">
-      100% browser-local Web Audio API (nothing recorded or uploaded). Medium response weighting.
+      100% browser-local Web Audio API (nothing recorded or uploaded). Medium response weighting, auto-calibrated, 60 dB full scale.
     </div>
   </div>
 
@@ -287,7 +321,7 @@
   const ctx = canvas.getContext('2d');
 
   const MIN_DB = 20;
-  const MAX_DB = 120;
+  const MAX_DB = 60; // dial + timeline full scale; digital/stats can read above
   const MEDIUM_TAU = 0.45; // fixed medium response between fast (0.125s) and slow (1.0s)
 
   let audioCtx = null;
@@ -296,7 +330,7 @@
   let timeBuf = null;
   let freqBuf = null;
   let wakeLock = null;
-  let calOffset = parseFloat(localStorage.getItem('dm_cal_offset') || '0') || 0;
+  const calOffset = 0; // auto-calibration: fixed reference, no manual offset
   let selectedDeviceId = localStorage.getItem('dm_device_id') || '';
   let startingMic = false;
 
@@ -310,8 +344,13 @@
   let energyCount = 0;
   const history = [];
   let lastLogMs = 0;
+  let timelinePausedAt = null; // freeze timeline while mic is off
+  const SPAN_MS = 60000;
+  const RETAIN_MS = 30 * 60000; // scroll-back history kept while live
+  let followLive = true;        // autoscroll lock; drag back unlocks, swipe to end relocks
+  let viewEndTs = null;         // absolute right edge when unlocked (anchored, live data keeps appending)
 
-  // Build Auto Meter style decibel dial (20 to 120 dB)
+  // Build Auto Meter style decibel dial (20 to 60 dB)
   function buildDial() {
     const g = $('dialTicks');
     g.innerHTML = '';
@@ -319,8 +358,8 @@
       const frac = (v - MIN_DB) / (MAX_DB - MIN_DB);
       const deg = -135 + frac * 270;
       const rad = (deg - 90) * Math.PI / 180;
-      const isMajor = (v % 20 === 0);
-      const isMid = !isMajor && (v % 10 === 0);
+      const isMajor = (v % 10 === 0);
+      const isMid = !isMajor && (v % 5 === 0);
 
       const rOut = 122;
       const rIn = isMajor ? 102 : (isMid ? 109 : 114);
@@ -334,7 +373,7 @@
       line.setAttribute('y1', y1.toFixed(1));
       line.setAttribute('x2', x2.toFixed(1));
       line.setAttribute('y2', y2.toFixed(1));
-      line.setAttribute('stroke', v >= 85 ? '#dc2626' : '#0f172a');
+      line.setAttribute('stroke', v >= 55 ? '#dc2626' : (v >= 50 ? '#d97706' : '#0f172a'));
       line.setAttribute('stroke-width', isMajor ? '3.2' : (isMid ? '2.0' : '1.1'));
       g.appendChild(line);
 
@@ -346,7 +385,7 @@
         txt.setAttribute('x', tx.toFixed(1));
         txt.setAttribute('y', ty.toFixed(1));
         txt.setAttribute('text-anchor', 'middle');
-        txt.setAttribute('fill', v >= 85 ? '#b91c1c' : '#0f172a');
+        txt.setAttribute('fill', v >= 55 ? '#b91c1c' : (v >= 50 ? '#b45309' : '#0f172a'));
         txt.setAttribute('font-family', '-apple-system, BlinkMacSystemFont, "Arial Black", sans-serif');
         txt.setAttribute('font-weight', '900');
         txt.setAttribute('font-size', isMajor ? '17' : '11');
@@ -455,6 +494,12 @@
       }
       sessionStorage.setItem('perm_mic', 'granted');
       buildAudioChain(micStream);
+      if (timelinePausedAt !== null) {
+        const shift = Date.now() - timelinePausedAt;
+        for (const pt of history) pt.ts += shift;
+        if (viewEndTs !== null) viewEndTs += shift;
+        timelinePausedAt = null;
+      }
       $('permBanner').style.display = 'none';
       $('micDot').className = 'dot live';
       $('micState').textContent = 'Stop Monitoring';
@@ -481,6 +526,7 @@
   function stopMic() {
     if (micStream) { micStream.getTracks().forEach(t => { try { t.stop(); } catch (_) {} }); micStream = null; }
     analyser = null;
+    if (timelinePausedAt === null) timelinePausedAt = Date.now();
     if (audioCtx && audioCtx.state === 'running') audioCtx.suspend().catch(() => {});
     silentSince = null; silentWarned = false;
     $('micDot').className = 'dot warn';
@@ -546,17 +592,6 @@
     navigator.mediaDevices.addEventListener('devicechange', () => void refreshDevices());
   }
   void refreshDevices();
-  const renderCal = () => { $('calVal').textContent = 'Cal ' + (calOffset >= 0 ? '+' : '') + calOffset.toFixed(1) + ' dB'; };
-  const bumpCal = delta => {
-    calOffset = Math.max(-30, Math.min(30, Math.round((calOffset + delta) * 2) / 2));
-    try { localStorage.setItem('dm_cal_offset', String(calOffset)); } catch (_) {}
-    renderCal();
-    minDb = null; peakDb = null; energySum = 0; energyCount = 0;
-    $('stMin').textContent = '--'; $('stAvg').textContent = '--'; $('stPeak').textContent = '--';
-  };
-  $('calDown').onclick = () => bumpCal(-0.5);
-  $('calUp').onclick = () => bumpCal(0.5);
-  renderCal();
 
   $('btnWeight').onclick = () => {
     weightMode = weightMode === 'A' ? 'C' : 'A';
@@ -569,7 +604,7 @@
     viewMode = viewMode === 'history' ? 'spectrum' : 'history';
     $('btnView').textContent = viewMode === 'history' ? 'Graph: History' : 'Graph: Spectrum';
     $('chartLabel').textContent = viewMode === 'history'
-      ? '60-Second Rolling dB Timeline'
+      ? 'dB Timeline — drag to scroll back'
       : 'Real-Time Frequency Spectrum';
   };
 
@@ -581,11 +616,10 @@
   };
 
   function zoneInfo(db) {
-    if (db < 40) return ['Quiet / Whisper', 'rgba(34, 197, 94, 0.2)', '#86efac'];
-    if (db < 60) return ['Normal Room / Conversation', 'rgba(56, 189, 248, 0.2)', '#7dd3fc'];
-    if (db < 75) return ['Busy Road / Cabin Noise', 'rgba(56, 189, 248, 0.2)', '#7dd3fc'];
-    if (db < 85) return ['Loud — Extended Exposure Caution', 'rgba(245, 158, 11, 0.22)', '#fcd34d'];
-    return ['Hearing Risk (85+ dB NIOSH)', 'rgba(239, 68, 68, 0.24)', '#fca5a5'];
+    if (db < 35) return ['Quiet Room', 'rgba(34, 197, 94, 0.2)', '#86efac'];
+    if (db < 50) return ['Normal Room / Conversation', 'rgba(56, 189, 248, 0.2)', '#7dd3fc'];
+    if (db < 60) return ['Lively — Near Full Scale', 'rgba(245, 158, 11, 0.22)', '#fcd34d'];
+    return ['Above 60 dB Scale', 'rgba(239, 68, 68, 0.24)', '#fca5a5'];
   }
 
   function drawChart() {
@@ -597,8 +631,8 @@
 
     ctx.strokeStyle = 'rgba(148, 163, 184, 0.14)';
     ctx.lineWidth = 1;
-    for (const ref of [40, 60, 80, 100]) {
-      const y = h - ((ref - MIN_DB) / (MAX_DB - MIN_DB)) * h;
+    for (const ref of [20, 30, 40, 50, 60]) {
+      const y = 14 + (1 - (ref - MIN_DB) / (MAX_DB - MIN_DB)) * (h - 36);
       ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
       ctx.fillStyle = 'rgba(148, 163, 184, 0.6)';
       ctx.font = '11px -apple-system, sans-serif';
@@ -619,22 +653,128 @@
       return;
     }
 
+    // X axis: seconds. Right edge is live (locked) or an anchored past
+    // moment (unlocked by dragging back; live data keeps appending).
+    const liveNow = timelinePausedAt !== null ? timelinePausedAt : Date.now();
+    const endTs = followLive ? liveNow : Math.min(viewEndTs ?? liveNow, liveNow);
+    const startTs = endTs - SPAN_MS;
+    ctx.font = '11px -apple-system, sans-serif';
+    for (let secAgo = 60; secAgo >= 0; secAgo -= 15) {
+      const x = w - (secAgo / 60) * w;
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.10)';
+      ctx.beginPath(); ctx.moveTo(x, 10); ctx.lineTo(x, h - 16); ctx.stroke();
+      ctx.fillStyle = 'rgba(148, 163, 184, 0.75)';
+      const label = secAgo === 0 ? (followLive ? 'now' : new Date(endTs).toLocaleTimeString([], {minute:'2-digit', second:'2-digit'})) : '-' + secAgo + 's';
+      ctx.fillText(label, Math.min(w - 34, Math.max(2, x - 12)), h - 4);
+    }
+    if (!followLive) {
+      ctx.fillStyle = 'rgba(245, 158, 11, 0.9)';
+      ctx.fillText('history — swipe to end for live', 34, 14);
+    }
     if (history.length < 2) return;
-    const now = Date.now();
-    const spanMs = 60000;
     ctx.strokeStyle = '#38bdf8';
     ctx.lineWidth = 2.2;
     ctx.beginPath();
     let first = true;
     for (const pt of history) {
-      const x = ((pt.ts - (now - spanMs)) / spanMs) * w;
-      const y = Math.max(4, Math.min(h - 4, h - ((pt.db - MIN_DB) / (MAX_DB - MIN_DB)) * h));
+      if (pt.ts < startTs || pt.ts > endTs) continue;
+      const x = ((pt.ts - startTs) / SPAN_MS) * w;
+      const y = Math.max(14, Math.min(h - 20, 14 + (1 - (pt.db - MIN_DB) / (MAX_DB - MIN_DB)) * (h - 36)));
       if (first) { ctx.moveTo(x, y); first = false; }
       else ctx.lineTo(x, y);
     }
     ctx.stroke();
   }
 
+  // Timeline scroll-back: drag/swipe/wheel unlocks autoscroll and anchors
+  // the view in history while live data keeps appending; reaching the end
+  // (or the Live button) relocks.
+  function setFollow(on) {
+    followLive = on;
+    if (on) viewEndTs = null;
+    $('btnLive').style.display = on ? 'none' : '';
+  }
+  $('btnLive').onclick = () => setFollow(true);
+  function scrollTimelineByMs(deltaMs) {
+    if (viewMode !== 'history' || !history.length) return;
+    const liveNow = timelinePausedAt !== null ? timelinePausedAt : Date.now();
+    const curEnd = followLive ? liveNow : (viewEndTs ?? liveNow);
+    const earliestEnd = history[0].ts + SPAN_MS;
+    let nextEnd = Math.max(Math.min(earliestEnd, liveNow), Math.min(liveNow, curEnd + deltaMs));
+    if (liveNow - nextEnd < 400) setFollow(true); // swiped to the end: relock
+    else { viewEndTs = nextEnd; setFollow(false); }
+  }
+  let dragX = null;
+  canvas.addEventListener('pointerdown', e => { dragX = e.clientX; canvas.setPointerCapture(e.pointerId); });
+  canvas.addEventListener('pointermove', e => {
+    if (dragX === null) return;
+    const dx = e.clientX - dragX; dragX = e.clientX;
+    // Dragging right pulls older history into view; left heads back to live.
+    scrollTimelineByMs(-dx / Math.max(1, canvas.clientWidth) * SPAN_MS);
+  });
+  const endDrag = () => { dragX = null; };
+  canvas.addEventListener('pointerup', endDrag);
+  canvas.addEventListener('pointercancel', endDrag);
+  canvas.addEventListener('wheel', e => {
+    if (viewMode !== 'history') return;
+    const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : (e.shiftKey ? e.deltaY : 0);
+    if (!d) return;
+    e.preventDefault();
+    scrollTimelineByMs(d * 40); // wheel right/down = toward live, left/up = back
+  }, { passive: false });
+
+  // Analog chronometer clock (desktop / landscape only, CSS-gated)
+  (function buildClock() {
+    const g = $('clockTicks');
+    for (let i = 0; i < 60; i++) {
+      const major = i % 5 === 0;
+      const rad = i * Math.PI / 30;
+      const r1 = major ? 104 : 114, r2 = 122;
+      const line = document.createElementNS(NS, 'line');
+      line.setAttribute('x1', (150 + Math.sin(rad) * r1).toFixed(1));
+      line.setAttribute('y1', (150 - Math.cos(rad) * r1).toFixed(1));
+      line.setAttribute('x2', (150 + Math.sin(rad) * r2).toFixed(1));
+      line.setAttribute('y2', (150 - Math.cos(rad) * r2).toFixed(1));
+      line.setAttribute('stroke', '#0f172a');
+      line.setAttribute('stroke-width', major ? '3.2' : '1.1');
+      g.appendChild(line);
+      if (major) {
+        const n = i === 0 ? 12 : i / 5;
+        const tx = 150 + Math.sin(rad) * 88, ty = 150 - Math.cos(rad) * 88 + 6;
+        const txt = document.createElementNS(NS, 'text');
+        txt.setAttribute('x', tx.toFixed(1)); txt.setAttribute('y', ty.toFixed(1));
+        txt.setAttribute('text-anchor', 'middle'); txt.setAttribute('fill', '#0f172a');
+        txt.setAttribute('font-weight', '900'); txt.setAttribute('font-size', '17');
+        txt.textContent = String(n); g.appendChild(txt);
+      }
+    }
+  })();
+  let chronoStart = null, chronoElapsed = 0;
+  $('chronoToggle').onclick = () => {
+    if (chronoStart === null) { chronoStart = performance.now(); $('chronoToggle').textContent = 'Stop Chrono'; }
+    else { chronoElapsed += performance.now() - chronoStart; chronoStart = null; $('chronoToggle').textContent = 'Start Chrono'; }
+  };
+  $('chronoReset').onclick = () => { chronoStart = null; chronoElapsed = 0; $('chronoToggle').textContent = 'Start Chrono'; };
+  function updateClock() {
+    const now = new Date();
+    const ms = now.getMilliseconds();
+    const sec = now.getSeconds() + ms / 1000;
+    const min = now.getMinutes() + sec / 60;
+    const hr = (now.getHours() % 12) + min / 60;
+    $('secondHand').setAttribute('transform', `rotate(${(sec * 6).toFixed(2)} 150 150)`);
+    $('minuteHand').setAttribute('transform', `rotate(${(min * 6).toFixed(2)} 150 150)`);
+    $('hourHand').setAttribute('transform', `rotate(${(hr * 30).toFixed(2)} 150 150)`);
+    $('clockDigital').textContent = now.toLocaleTimeString([], {hour:'numeric', minute:'2-digit', second:'2-digit'});
+    $('clockDate').textContent = now.toLocaleDateString([], {weekday:'long', month:'long', day:'numeric', year:'numeric'});
+    const el = chronoElapsed + (chronoStart === null ? 0 : performance.now() - chronoStart);
+    $('chronoSecHand').setAttribute('transform', `rotate(${((el / 1000) % 60 * 6).toFixed(2)} 150 208)`);
+    $('chronoMinHand').setAttribute('transform', `rotate(${((el / 60000) % 60 * 6).toFixed(2)} 150 92)`);
+    const t = Math.floor(el / 100);
+    $('chronoReadout').textContent = String(Math.floor(t / 600)).padStart(2,'0') + ':' + String(Math.floor(t / 10) % 60).padStart(2,'0') + '.' + (t % 10);
+  }
+
+  updateClock();
+  setInterval(updateClock, 250);
   let lastFrameMs = performance.now();
   let silentSince = null, silentWarned = false;
   function tick(nowMs) {
@@ -670,7 +810,7 @@
         $('micDot').className = 'dot live';
 
         const dbfs = 20 * Math.log10(rms);
-        const instDb = Math.max(MIN_DB, Math.min(MAX_DB, dbfs + 100 + calOffset));
+        const instDb = Math.max(MIN_DB, Math.min(120, dbfs + 100 + calOffset));
         const alpha = 1 - Math.exp(-dt / MEDIUM_TAU);
         smoothDb = smoothDb === null ? instDb : smoothDb * (1 - alpha) + instDb * alpha;
 
@@ -699,12 +839,13 @@
         if (now - lastLogMs >= 180) {
           lastLogMs = now;
           history.push({ ts: now, db: smoothDb });
-          while (history.length && now - history[0].ts > 60000) history.shift();
+          while (history.length && now - history[0].ts > RETAIN_MS) history.shift();
         }
       }
     }
 
     drawChart();
+    updateClock();
     requestAnimationFrame(tick);
   }
 
