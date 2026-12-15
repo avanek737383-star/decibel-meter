@@ -6,7 +6,7 @@ Ad-free browser sound level meter, persistent on Andrew's NUC behind Tailscale S
 - Auto-calibrated fixed reference, no manual calibration controls.
 - Timeline pauses while the microphone is off and resumes where it left off.
 - Desktop and landscape screens get an analog chronometer clock (sweep second hand, chrono minute/second subdials, start/stop/reset) beside the meter; portrait phones show the meter only.
-- A/C weighting toggle, min/average (Leq)/peak, 60-second history or frequency spectrum graph, microphone picker, wake lock, light/dark follows system.
+- A/C weighting toggle, min/average (Leq)/peak, 60-second history or frequency spectrum graph, microphone picker, light/dark follows system.
 
 Version: see `VERSION`.
 - Timeline x-axis in seconds (-60s to now), 30 minutes of history retained: drag/swipe/wheel to scroll back while live data keeps appending; swipe to the end or tap Live to relock autoscroll. Pausing the mic freezes the timeline; resuming continues where it left off.

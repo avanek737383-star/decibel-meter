@@ -329,7 +329,6 @@
   let analyser = null;
   let timeBuf = null;
   let freqBuf = null;
-  let wakeLock = null;
   const calOffset = 0; // auto-calibration: fixed reference, no manual offset
   let selectedDeviceId = localStorage.getItem('dm_device_id') || '';
   let startingMic = false;
@@ -396,17 +395,7 @@
   }
   buildDial();
 
-  async function requestWakeLock() {
-    try {
-      if ('wakeLock' in navigator && !wakeLock) {
-        wakeLock = await navigator.wakeLock.request('screen');
-        wakeLock.addEventListener('release', () => { wakeLock = null; });
-      }
-    } catch (_) {}
-  }
-  document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') requestWakeLock();
-  });
+  // Screen-awake is handled by the Service Launcher master toggle.
 
   const BLOCKED_MSG = 'The microphone is blocked for this site, so tapping will never start it. In Safari: use Safari \u2192 Settings for This Website (or the icon at the left of the address bar) and set Microphone to Allow, then tap Enable Microphone.';
   function showBanner(msg) { const b = $('permBanner'); if (msg) b.textContent = msg; b.style.display = 'block'; }
@@ -468,7 +457,6 @@
   }
 
   async function startMic() {
-    requestWakeLock();
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
       $('micDot').className = 'dot warn';
       $('micState').textContent = 'Mic Needs HTTPS';
@@ -559,7 +547,6 @@
 
   // Unlock AudioContext / mic on first gesture if browser requires user interaction
   const unlock = () => {
-    requestWakeLock();
     ensureCtx();
     if (audioCtx && audioCtx.state === 'suspended') {
       audioCtx.resume().then(() => {
@@ -849,7 +836,6 @@
     requestAnimationFrame(tick);
   }
 
-  requestWakeLock();
   // Auto-start only when this page already holds mic permission. Otherwise
   // wait for a real tap so a failure can be explained instead of looping
   // silently on "Tap to Enable Mic".
