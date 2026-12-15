@@ -27,7 +27,25 @@ class HubRedesignTests(unittest.TestCase):
             self.assertIn(name, HTML)
 
     def test_version_tracker(self):
-        self.assertEqual((ROOT / "VERSION").read_text().strip(), "1.2.0")
+        self.assertEqual((ROOT / "VERSION").read_text().strip(), "1.2.1")
+
+class StatusContrastTests(unittest.TestCase):
+    def test_zone_levels_theme_aware(self):
+        for css in (".zone-pill.zone-quiet { background: #dcfce7; color: #14532d;",
+                    ".zone-pill.zone-normal { background: #e0f2fe; color: #075985;",
+                    ".zone-pill.zone-lively { background: #fef3c7; color: #92400e;",
+                    ".zone-pill.zone-above { background: #fee2e2; color: #991b1b;"):
+            self.assertIn(css, HTML)
+        self.assertNotIn("zb.style.background", HTML)
+        self.assertIn("function setZone(label, cls)", HTML)
+
+    def test_mic_pill_semantic_and_truthful(self):
+        for css in ("#micState.status-live", "#micState.status-warn", "#micState.status-error"):
+            self.assertIn(css, HTML)
+        self.assertIn("function setMicState(label, kind)", HTML)
+        self.assertIn("audioCtx.onstatechange", HTML)
+        self.assertIn("setMicState('Stop Monitoring', 'live');", HTML)
+        self.assertNotIn("$('micState').textContent =", HTML)
 
 if __name__ == "__main__":
     unittest.main()

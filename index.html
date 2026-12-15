@@ -102,6 +102,12 @@
       border-radius: 999px; padding: 8px 14px; min-height: 38px;
       white-space: nowrap;
     }
+    /* Status colours are semantic and high-contrast in both themes:
+       live = white on deep green, warn = dark brown on amber,
+       error = white on red. (The CTA default above is dark on green.) */
+    #micState.status-live { background: #15803d; color: #ffffff; border-color: #14532d; }
+    #micState.status-warn { background: #f59e0b; color: #451a03; border-color: #b45309; }
+    #micState.status-error { background: #dc2626; color: #ffffff; border-color: #991b1b; }
     .perm-banner {
       display: none;
       background: rgba(245, 158, 11, 0.16);
@@ -165,6 +171,25 @@
       font-weight: 700;
       background: rgba(148, 163, 184, 0.15);
       color: var(--text);
+      border: 1px solid transparent;
+    }
+    /* Zone levels: pale text on a dark tint reads well on the dark
+       panel; the light theme below flips to deep text on a pale tint.
+       (Pale-on-pale in light mode was the unreadable-status bug.) */
+    .zone-pill.zone-off, .zone-pill.zone-nosignal {
+      background: rgba(148, 163, 184, 0.18); color: #cbd5e1; border-color: rgba(148, 163, 184, 0.55);
+    }
+    .zone-pill.zone-quiet {
+      background: rgba(34, 197, 94, 0.22); color: #86efac; border-color: rgba(34, 197, 94, 0.6);
+    }
+    .zone-pill.zone-normal {
+      background: rgba(56, 189, 248, 0.22); color: #7dd3fc; border-color: rgba(56, 189, 248, 0.6);
+    }
+    .zone-pill.zone-lively {
+      background: rgba(245, 158, 11, 0.24); color: #fcd34d; border-color: rgba(245, 158, 11, 0.65);
+    }
+    .zone-pill.zone-above {
+      background: rgba(239, 68, 68, 0.26); color: #fca5a5; border-color: rgba(239, 68, 68, 0.65);
     }
     .stats-grid {
       display: grid;
@@ -235,13 +260,19 @@
         --panel2: #e2e8f0;
         --border: rgba(15, 23, 42, 0.16);
         --text: #0f172a;
-        --muted: #64748b;
+        --muted: #475569;
         --accent: #0284c7;
         --green: #16a34a;
         --amber: #d97706;
         --red: #dc2626;
       }
       button.btn.on { background: rgba(34,197,94,0.16); border-color: rgba(22,163,74,0.5); color: #166534; }
+      .zone-pill.zone-off, .zone-pill.zone-nosignal { background: #e2e8f0; color: #334155; border-color: #94a3b8; }
+      .zone-pill.zone-quiet { background: #dcfce7; color: #14532d; border-color: #16a34a; }
+      .zone-pill.zone-normal { background: #e0f2fe; color: #075985; border-color: #0284c7; }
+      .zone-pill.zone-lively { background: #fef3c7; color: #92400e; border-color: #d97706; }
+      .zone-pill.zone-above { background: #fee2e2; color: #991b1b; border-color: #dc2626; }
+      #stPeak { color: #b45309 !important; }
       .perm-banner { background: rgba(245,158,11,0.14); border-color: rgba(217,119,6,0.45); color: #92400e; }
       canvas.chart { background: #e8eef5; }
       svg.dial { filter: drop-shadow(0 12px 24px rgba(15,23,42,0.18)); }
@@ -340,7 +371,7 @@
         </g>
       </svg>
 
-      <div class="zone-pill" id="zoneBadge">Microphone Off</div>
+      <div class="zone-pill zone-off" id="zoneBadge">Microphone Off</div>
     </div>
     </div>
 
@@ -456,9 +487,34 @@
   const BLOCKED_MSG = 'Microphone blocked (NotAllowedError). If Safari never asked, reload the Service Launcher so its viewer can delegate the mic, then tap Retry microphone. If Safari did ask and it was declined, allow Microphone for this site in Safari\u2019s page settings \u2014 or open the meter directly below \u2014 then tap Retry microphone.';
   function showBanner(msg) { const b = $('permBanner'); if (msg) $('permMsg').textContent = msg; b.style.display = 'block'; }
   function hideBanner() { $('permBanner').style.display = 'none'; }
+  // One place owns the mic status pill + dot, so the label can never
+  // claim "Tap to Resume Audio" while audio is actually running:
+  // every successful frame re-asserts the live state through here.
+  // kind: 'cta' (Enable), 'live' (monitoring), 'warn', 'error'.
+  function setMicState(label, kind) {
+    const el = $('micState');
+    if (el.textContent !== label) el.textContent = label;
+    const cls = kind && kind !== 'cta' ? 'status-' + kind : '';
+    if (el.className !== cls) el.className = cls;
+    const dot = kind === 'live' ? 'dot live' : 'dot warn';
+    if ($('micDot').className !== dot) $('micDot').className = dot;
+  }
+  function setZone(label, cls) {
+    const zb = $('zoneBadge');
+    if (zb.textContent !== label) zb.textContent = label;
+    const full = 'zone-pill ' + cls;
+    if (zb.className !== full) zb.className = full;
+  }
   function ensureCtx() {
     const Ctx = window.AudioContext || window.webkitAudioContext;
-    if (!audioCtx && Ctx) audioCtx = new Ctx();
+    if (!audioCtx && Ctx) {
+      audioCtx = new Ctx();
+      audioCtx.onstatechange = () => {
+        if (!micStream) return;
+        if (audioCtx.state === 'running') { hideBanner(); setMicState('Stop Monitoring', 'live'); }
+        else if (audioCtx.state === 'suspended') setMicState('Tap to Resume Audio', 'warn');
+      };
+    }
     if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
     return audioCtx;
   }
@@ -514,8 +570,7 @@
 
   async function startMic() {
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      $('micDot').className = 'dot warn';
-      $('micState').textContent = 'Mic Needs HTTPS';
+      setMicState('Mic Needs HTTPS', 'error');
       showBanner('This page cannot reach a microphone on an insecure connection. Open this meter through its https:// Tailscale address, then tap Enable Microphone.');
       return;
     }
@@ -545,24 +600,22 @@
         timelinePausedAt = null;
       }
       $('permBanner').style.display = 'none';
-      $('micDot').className = 'dot live';
-      $('micState').textContent = 'Stop Monitoring';
+      setMicState('Stop Monitoring', 'live');
       void refreshDevices();
     } catch (err) {
       sessionStorage.setItem('perm_mic', 'prompt');
-      $('micDot').className = 'dot warn';
       const ename = (err && err.name) || '';
       if (ename === 'NotAllowedError' || ename === 'SecurityError') {
-        $('micState').textContent = 'Microphone Blocked';
+        setMicState('Microphone Blocked', 'error');
         showBanner(BLOCKED_MSG);
       } else if (ename === 'NotFoundError' || ename === 'OverconstrainedError') {
-        $('micState').textContent = 'No Microphone Found';
+        setMicState('No Microphone Found', 'error');
         showBanner('No microphone was found on this device (' + ename + '). Connect one, then tap Retry microphone.');
       } else if (ename === 'NotReadableError' || ename === 'AbortError') {
-        $('micState').textContent = 'Microphone Busy';
+        setMicState('Microphone Busy', 'warn');
         showBanner('The microphone is busy or unreadable (' + ename + ') \u2014 another app or call may be using it. Close that, then tap Retry microphone.');
       } else {
-        $('micState').textContent = 'Enable Microphone';
+        setMicState('Enable Microphone', 'cta');
         showBanner('Microphone did not start (' + (ename || 'unknown error') + '). Tap Retry microphone to try again.');
       }
     } finally {
@@ -576,10 +629,8 @@
     if (timelinePausedAt === null) timelinePausedAt = Date.now();
     if (audioCtx && audioCtx.state === 'running') audioCtx.suspend().catch(() => {});
     silentSince = null; silentWarned = false;
-    $('micDot').className = 'dot warn';
-    $('micState').textContent = 'Enable Microphone';
-    const zb = $('zoneBadge');
-    zb.textContent = 'Microphone Off'; zb.style.background = ''; zb.style.color = '';
+    setMicState('Enable Microphone', 'cta');
+    setZone('Microphone Off', 'zone-off');
     $('needle').setAttribute('transform', 'rotate(-150 150 150)');
     hideBanner();
   }
@@ -611,8 +662,7 @@
       audioCtx.resume().then(() => {
         if (micStream) {
           $('permBanner').style.display = 'none';
-          $('micDot').className = 'dot live';
-          $('micState').textContent = 'Stop Monitoring';
+          setMicState('Stop Monitoring', 'live');
         }
       }).catch(() => {});
     }
@@ -664,10 +714,10 @@
   };
 
   function zoneInfo(db) {
-    if (db < 35) return ['Quiet Room', 'rgba(34, 197, 94, 0.2)', '#86efac'];
-    if (db < 50) return ['Normal Room / Conversation', 'rgba(56, 189, 248, 0.2)', '#7dd3fc'];
-    if (db < 60) return ['Lively — Near Full Scale', 'rgba(245, 158, 11, 0.22)', '#fcd34d'];
-    return ['Above 60 dB Scale', 'rgba(239, 68, 68, 0.24)', '#fca5a5'];
+    if (db < 35) return ['Quiet Room', 'zone-quiet'];
+    if (db < 50) return ['Normal Room / Conversation', 'zone-normal'];
+    if (db < 60) return ['Lively \u2014 Near Full Scale', 'zone-lively'];
+    return ['Above 60 dB Scale', 'zone-above'];
   }
 
   function drawChart() {
@@ -833,8 +883,7 @@
       if ($('permBanner').style.display !== 'block') {
         showBanner('Audio paused while the page was in the background. Tap Retry microphone to resume measuring.');
       }
-      $('micDot').className = 'dot warn';
-      $('micState').textContent = 'Tap to Resume Audio';
+      setMicState('Tap to Resume Audio', 'warn');
     }
 
     if (analyser && timeBuf && audioCtx && audioCtx.state === 'running') {
@@ -847,17 +896,16 @@
         if (silentSince === null) silentSince = nowMs;
         if (!silentWarned && nowMs - silentSince > 4000) {
           silentWarned = true;
-          $('micDot').className = 'dot warn';
-          $('micState').textContent = 'Mic Silent - Check Input';
-          $('zoneBadge').textContent = 'No Signal';
+          setMicState('Mic Silent - Check Input', 'warn');
+          setZone('No Signal', 'zone-nosignal');
           showBanner('The microphone is connected but completely silent. Check the selected input above and that another app is not holding it, then tap Retry microphone.');
         }
       }
 
       if (rms > 1e-7) {
         silentSince = null; silentWarned = false;
-        $('permBanner').style.display = 'none';
-        $('micDot').className = 'dot live';
+        if ($('permBanner').style.display !== 'none') hideBanner();
+        setMicState('Stop Monitoring', 'live');
 
         const dbfs = 20 * Math.log10(rms);
         const instDb = Math.max(MIN_DB, Math.min(120, dbfs + 100 + calOffset));
@@ -879,11 +927,8 @@
         const deg = -135 + frac * 270;
         $('needle').setAttribute('transform', `rotate(${deg.toFixed(1)} 150 150)`);
 
-        const [zTxt, zBg, zCol] = zoneInfo(smoothDb);
-        const zb = $('zoneBadge');
-        zb.textContent = zTxt;
-        zb.style.background = zBg;
-        zb.style.color = zCol;
+        const [zTxt, zCls] = zoneInfo(smoothDb);
+        setZone(zTxt, zCls);
 
         const now = Date.now();
         if (now - lastLogMs >= 180) {
@@ -906,14 +951,14 @@
     navigator.permissions.query({ name: 'microphone' }).then(st => {
       if (st.state === 'granted') startMic();
       else if (st.state === 'denied') {
-        $('micState').textContent = 'Microphone Blocked';
+        setMicState('Microphone Blocked', 'error');
         showBanner(BLOCKED_MSG);
       } else {
-        $('micState').textContent = 'Enable Microphone';
+        setMicState('Enable Microphone', 'cta');
       }
-    }).catch(() => { $('micState').textContent = 'Enable Microphone'; });
+    }).catch(() => { setMicState('Enable Microphone', 'cta'); });
   } else {
-    $('micState').textContent = 'Enable Microphone';
+    setMicState('Enable Microphone', 'cta');
   }
   requestAnimationFrame(tick);
 })();
