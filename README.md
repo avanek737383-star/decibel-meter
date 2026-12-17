@@ -2,7 +2,7 @@
 
 Ad-free browser sound level meter, persistent on Andrew's NUC behind Tailscale Serve HTTPS (tailnet-only port 8458, local 127.0.0.1:8108). Web Audio API, nothing recorded or uploaded.
 
-- 20-60 dB dial and timeline full scale (balanced-room range); digital readout and stats can read above scale.
+- 0-60 dB dial and timeline scale, so quiet rooms read below 20 dB instead of pinning at a floor; digital readout and stats can read above scale.
 - Auto-calibrated fixed reference, no manual calibration controls.
 - Timeline pauses while the microphone is off and resumes where it left off.
 - Desktop and landscape screens get an analog chronometer clock (sweep second hand, chrono minute/second subdials, start/stop/reset) beside the meter; portrait phones show the meter only.
@@ -21,5 +21,6 @@ Version: see `VERSION`.
 Runtime logs (`server.log`, `server-error.log`) and dated `.bak-*` files stay on the NUC only. Code scanned for embedded credentials Dec 5, 2026: none found; the service uses no API keys or tokens. This repo is canonical as of Dec 14, 2026 (local NUC history, initd preserved from the earlier audited snapshot).
 
 ## Changelog
+- v1.2.2 (Dec 17, 2026): dial and timeline now start at 0 dB instead of 20 dB, and the measurement floor is unclamped to 0 — a quiet library no longer sits pinned at exactly 20.0. Labels stay every 10 dB for readability.
 - v1.2.1 (Dec 15, 2026): status contrast + truthful mic pill. Zone levels (Quiet/Normal/Lively/Above scale, plus Off/No Signal) are theme-aware classes — deep text on a pale tint in light mode instead of pale-on-pale — and the mic pill is semantic (white-on-deep-green live, dark-on-amber warn, white-on-red error). One `setMicState` owner plus an AudioContext `onstatechange` sync and per-frame live re-assertion, so "Tap to Resume Audio" / "Mic Silent" clear the moment audio is actually running again.
 - v1.2.0 (Dec 15, 2026): Service Launcher hub redesign — embedded top padding clears the Awake/X overlay, page is its own momentum scroll container, phone controls centered on one line, prominent Enable Microphone button, and an honest mic error flow (error named, Retry microphone button, open-directly fallback) replacing the old "tapping will never start it" dead end. Regression tests in `test_decibel_meter.py`.

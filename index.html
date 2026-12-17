@@ -355,7 +355,7 @@
         <circle cx="190" cy="147" r="4" fill="#1e293b"/>
         <path d="M188 147 L192 147 M190 145 L190 149" stroke="#94a3b8" stroke-width="0.9"/>
 
-        <!-- Scale tops out at 60 dB: balanced-room range -->
+        <!-- Scale runs 0 to 60 dB so quiet rooms do not pin at a 20 dB floor -->
         <g id="dialTicks"></g>
 
         <rect x="100" y="168" width="100" height="28" rx="4" fill="#0f141c" stroke="#334155" stroke-width="2"/>
@@ -396,7 +396,7 @@
     </div>
 
     <div class="note">
-      100% browser-local Web Audio API (nothing recorded or uploaded). Medium response weighting, auto-calibrated, 60 dB full scale.
+      100% browser-local Web Audio API (nothing recorded or uploaded). Medium response weighting, auto-calibrated, 0–60 dB scale.
     </div>
   </div>
 
@@ -407,7 +407,7 @@
   const canvas = $('chart');
   const ctx = canvas.getContext('2d');
 
-  const MIN_DB = 20;
+  const MIN_DB = 0;
   const MAX_DB = 60; // dial + timeline full scale; digital/stats can read above
   const MEDIUM_TAU = 0.45; // fixed medium response between fast (0.125s) and slow (1.0s)
 
@@ -436,7 +436,7 @@
   let followLive = true;        // autoscroll lock; drag back unlocks, swipe to end relocks
   let viewEndTs = null;         // absolute right edge when unlocked (anchored, live data keeps appending)
 
-  // Build Auto Meter style decibel dial (20 to 60 dB)
+  // Build Auto Meter style decibel dial (0 to 60 dB)
   function buildDial() {
     const g = $('dialTicks');
     g.innerHTML = '';
@@ -463,7 +463,7 @@
       line.setAttribute('stroke-width', isMajor ? '3.2' : (isMid ? '2.0' : '1.1'));
       g.appendChild(line);
 
-      if (isMajor || isMid) {
+      if (isMajor) {
         const rTxt = isMajor ? 84 : 92;
         const tx = 150 + Math.cos(rad) * rTxt;
         const ty = 150 + Math.sin(rad) * rTxt + (isMajor ? 6 : 4);
@@ -729,7 +729,7 @@
 
     ctx.strokeStyle = 'rgba(148, 163, 184, 0.14)';
     ctx.lineWidth = 1;
-    for (const ref of [20, 30, 40, 50, 60]) {
+    for (const ref of [0, 10, 20, 30, 40, 50, 60]) {
       const y = 14 + (1 - (ref - MIN_DB) / (MAX_DB - MIN_DB)) * (h - 36);
       ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
       ctx.fillStyle = 'rgba(148, 163, 184, 0.6)';
