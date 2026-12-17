@@ -355,7 +355,7 @@
         <circle cx="190" cy="147" r="4" fill="#1e293b"/>
         <path d="M188 147 L192 147 M190 145 L190 149" stroke="#94a3b8" stroke-width="0.9"/>
 
-        <!-- Scale runs 0 to 50 dB so quiet rooms do not pin at a 20 dB floor -->
+        <!-- Scale runs 0 to 40 dB so quiet rooms do not pin at a 20 dB floor -->
         <g id="dialTicks"></g>
 
         <rect x="100" y="168" width="100" height="28" rx="4" fill="#0f141c" stroke="#334155" stroke-width="2"/>
@@ -396,7 +396,7 @@
     </div>
 
     <div class="note">
-      100% browser-local Web Audio API (nothing recorded or uploaded). Medium response weighting, auto-calibrated, 0–50 dB scale.
+      100% browser-local Web Audio API (nothing recorded or uploaded). Medium response weighting, auto-calibrated, 0–40 dB scale.
     </div>
   </div>
 
@@ -408,7 +408,7 @@
   const ctx = canvas.getContext('2d');
 
   const MIN_DB = 0;
-  const MAX_DB = 50; // dial + timeline full scale; digital/stats can read above
+  const MAX_DB = 40; // dial + timeline full scale; digital/stats can read above
   const MEDIUM_TAU = 0.45; // fixed medium response between fast (0.125s) and slow (1.0s)
 
   let audioCtx = null;
@@ -436,7 +436,7 @@
   let followLive = true;        // autoscroll lock; drag back unlocks, swipe to end relocks
   let viewEndTs = null;         // absolute right edge when unlocked (anchored, live data keeps appending)
 
-  // Build Auto Meter style decibel dial (0 to 50 dB)
+  // Build Auto Meter style decibel dial (0 to 40 dB)
   function buildDial() {
     const g = $('dialTicks');
     g.innerHTML = '';
@@ -459,7 +459,7 @@
       line.setAttribute('y1', y1.toFixed(1));
       line.setAttribute('x2', x2.toFixed(1));
       line.setAttribute('y2', y2.toFixed(1));
-      line.setAttribute('stroke', v >= 45 ? '#dc2626' : (v >= 40 ? '#d97706' : '#0f172a'));
+      line.setAttribute('stroke', v >= 36 ? '#dc2626' : (v >= 32 ? '#d97706' : '#0f172a'));
       line.setAttribute('stroke-width', isMajor ? '3.2' : (isMid ? '2.0' : '1.1'));
       g.appendChild(line);
 
@@ -471,7 +471,7 @@
         txt.setAttribute('x', tx.toFixed(1));
         txt.setAttribute('y', ty.toFixed(1));
         txt.setAttribute('text-anchor', 'middle');
-        txt.setAttribute('fill', v >= 45 ? '#b91c1c' : (v >= 40 ? '#b45309' : '#0f172a'));
+        txt.setAttribute('fill', v >= 36 ? '#b91c1c' : (v >= 32 ? '#b45309' : '#0f172a'));
         txt.setAttribute('font-family', '-apple-system, BlinkMacSystemFont, "Arial Black", sans-serif');
         txt.setAttribute('font-weight', '900');
         txt.setAttribute('font-size', isMajor ? '17' : '11');
@@ -714,10 +714,10 @@
   };
 
   function zoneInfo(db) {
-    if (db < 35) return ['Quiet Room', 'zone-quiet'];
-    if (db < 45) return ['Normal Room / Conversation', 'zone-normal'];
-    if (db < 50) return ['Lively \u2014 Near Full Scale', 'zone-lively'];
-    return ['Above 50 dB Scale', 'zone-above'];
+    if (db < 28) return ['Quiet Room', 'zone-quiet'];
+    if (db < 36) return ['Normal Room / Conversation', 'zone-normal'];
+    if (db < 40) return ['Lively \u2014 Near Full Scale', 'zone-lively'];
+    return ['Above 40 dB Scale', 'zone-above'];
   }
 
   function drawChart() {
@@ -729,7 +729,7 @@
 
     ctx.strokeStyle = 'rgba(148, 163, 184, 0.14)';
     ctx.lineWidth = 1;
-    for (const ref of [0, 10, 20, 30, 40, 50]) {
+    for (const ref of [0, 10, 20, 30, 40]) {
       const y = 14 + (1 - (ref - MIN_DB) / (MAX_DB - MIN_DB)) * (h - 36);
       ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
       ctx.fillStyle = 'rgba(148, 163, 184, 0.6)';

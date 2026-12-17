@@ -27,7 +27,7 @@ class HubRedesignTests(unittest.TestCase):
             self.assertIn(name, HTML)
 
     def test_version_tracker(self):
-        self.assertEqual((ROOT / "VERSION").read_text().strip(), "1.2.3")
+        self.assertEqual((ROOT / "VERSION").read_text().strip(), "1.2.4")
 
 class StatusContrastTests(unittest.TestCase):
     def test_zone_levels_theme_aware(self):
@@ -50,9 +50,11 @@ class StatusContrastTests(unittest.TestCase):
 class ZeroFloorTests(unittest.TestCase):
     def test_dial_starts_at_zero(self):
         self.assertIn("const MIN_DB = 0;", HTML)
-        self.assertIn("const MAX_DB = 50;", HTML)
-        self.assertIn("[0, 10, 20, 30, 40, 50]", HTML)
+        self.assertIn("const MAX_DB = 40;", HTML)
+        self.assertIn("[0, 10, 20, 30, 40]", HTML)
         self.assertNotIn("const MIN_DB = 20;", HTML)
+        self.assertIn("Above 40 dB Scale", HTML)
+        self.assertNotIn("0–50 dB scale", HTML)
 
 if __name__ == "__main__":
     unittest.main()
