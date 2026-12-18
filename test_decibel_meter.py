@@ -27,7 +27,7 @@ class HubRedesignTests(unittest.TestCase):
             self.assertIn(name, HTML)
 
     def test_version_tracker(self):
-        self.assertEqual((ROOT / "VERSION").read_text().strip(), "1.2.4")
+        self.assertEqual((ROOT / "VERSION").read_text().strip(), "1.2.5")
 
 class StatusContrastTests(unittest.TestCase):
     def test_zone_levels_theme_aware(self):
@@ -55,6 +55,14 @@ class ZeroFloorTests(unittest.TestCase):
         self.assertNotIn("const MIN_DB = 20;", HTML)
         self.assertIn("Above 40 dB Scale", HTML)
         self.assertNotIn("0–50 dB scale", HTML)
+
+class MicPromptGateTests(unittest.TestCase):
+    def test_status_pill_not_tappable(self):
+        # "Microphone Off" is display-only; only Enable prompts.
+        self.assertIn("pointer-events: none;", HTML)
+        self.assertNotIn("window.addEventListener('pointerdown', unlock", HTML)
+        self.assertIn("$('micState').onclick", HTML)
+        self.assertIn("$('permRetry').onclick = unlock;", HTML)
 
 if __name__ == "__main__":
     unittest.main()

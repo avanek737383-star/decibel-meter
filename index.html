@@ -165,6 +165,11 @@
       filter: drop-shadow(0 12px 24px rgba(0, 0, 0, 0.6));
     }
     .zone-pill {
+      /* Display-only status (e.g. "Microphone Off"): not a button.
+         Only the Enable Microphone button may prompt for the mic. */
+      pointer-events: none;
+      user-select: none;
+      cursor: default;
       padding: 6px 14px;
       border-radius: 999px;
       font-size: 13px;
@@ -655,7 +660,9 @@
     } catch (_) {}
   }
 
-  // Unlock AudioContext / mic on first gesture if browser requires user interaction
+  // Mic starts only from an explicit button tap (Enable Microphone /
+  // Retry microphone) -- never from tapping the status pill or anywhere
+  // else on the page, so the permission prompt can't ambush the user.
   const unlock = () => {
     ensureCtx();
     if (audioCtx && audioCtx.state === 'suspended') {
@@ -668,11 +675,8 @@
     }
     if (!micStream) startMic();
   };
-  window.addEventListener('pointerdown', unlock, { passive: true });
   $('permDirect').href = location.href;
-  $('permRetry').addEventListener('pointerdown', e => e.stopPropagation());
   $('permRetry').onclick = unlock;
-  $('micState').addEventListener('pointerdown', e => e.stopPropagation());
   $('micState').onclick = () => {
     if (micStream && audioCtx && audioCtx.state === 'running') stopMic();
     else unlock();
