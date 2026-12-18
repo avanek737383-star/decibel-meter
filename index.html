@@ -424,6 +424,7 @@
   const calOffset = 0; // auto-calibration: fixed reference, no manual offset
   let selectedDeviceId = localStorage.getItem('dm_device_id') || '';
   let startingMic = false;
+  let micWanted = false; // false once the user leaves / stops: late streams get dropped
 
   let weightMode = 'A';
   let viewMode = 'history';
@@ -584,6 +585,7 @@
     // and the context stays suspended forever (the old "never listens" bug).
     ensureCtx();
     if (micStream || startingMic) return;
+    micWanted = true;
     startingMic = true;
     try {
       const want = { echoCancellation: false, noiseSuppression: false, autoGainControl: false };
@@ -595,6 +597,13 @@
           audio: selectedDeviceId ? { deviceId: { exact: selectedDeviceId } } : true,
           video: false
         });
+      }
+      if (!micWanted || document.hidden) {
+        micStream.getTracks().forEach(t => { try { t.stop(); } catch (_) {} });
+        micStream = null;
+        setMicState('Enable Microphone', 'cta');
+        setZone('Microphone Off', 'zone-off');
+        return;
       }
       sessionStorage.setItem('perm_mic', 'granted');
       buildAudioChain(micStream);
@@ -629,6 +638,7 @@
   }
 
   function stopMic() {
+    micWanted = false;
     if (micStream) { micStream.getTracks().forEach(t => { try { t.stop(); } catch (_) {} }); micStream = null; }
     analyser = null;
     if (timelinePausedAt === null) timelinePausedAt = Date.now();
@@ -675,6 +685,10 @@
     }
     if (!micStream) startMic();
   };
+  window.addEventListener('pagehide', stopMic);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) stopMic();
+  });
   $('permDirect').href = location.href;
   $('permRetry').onclick = unlock;
   $('micState').onclick = () => {

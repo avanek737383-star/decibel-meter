@@ -21,6 +21,7 @@ Version: see `VERSION`.
 Runtime logs (`server.log`, `server-error.log`) and dated `.bak-*` files stay on the NUC only. Code scanned for embedded credentials Dec 5, 2026: none found; the service uses no API keys or tokens. This repo is canonical as of Dec 14, 2026 (local NUC history, initd preserved from the earlier audited snapshot).
 
 ## Changelog
+- v1.2.6 (Dec 17, 2026): leaving the meter stops the microphone automatically -- pagehide (exit/close, incl. launcher teardown) and tab/app backgrounding both stop the stream and pause the timeline; a permission grant that resolves after exit is discarded instead of going live off-screen. Returning shows Enable Microphone; nothing restarts or prompts on its own.
 - v1.2.5 (Dec 17, 2026): the "Microphone Off" status pill is display-only. A global any-tap listener used to start the mic (and fire the permission prompt) when tapping the pill -- or anywhere else; now only the Enable Microphone button (or Retry microphone after an error) prompts, and the pill ignores taps entirely.
 - v1.2.4 (Dec 17, 2026): scale shrunk again to 40 dB (0–40 range) after live library readings sat near the bottom of the 0–50 dial; timeline, warning colors, and zone thresholds rescaled with it, while digital/stats still read above scale.
 - v1.2.3 (Dec 17, 2026): scale capped at 50 dB (0–50 range) for a more readable quiet-room dial; digital/stats still read above scale.

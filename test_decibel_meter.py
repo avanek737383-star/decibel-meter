@@ -27,7 +27,7 @@ class HubRedesignTests(unittest.TestCase):
             self.assertIn(name, HTML)
 
     def test_version_tracker(self):
-        self.assertEqual((ROOT / "VERSION").read_text().strip(), "1.2.5")
+        self.assertEqual((ROOT / "VERSION").read_text().strip(), "1.2.6")
 
 class StatusContrastTests(unittest.TestCase):
     def test_zone_levels_theme_aware(self):
@@ -63,6 +63,14 @@ class MicPromptGateTests(unittest.TestCase):
         self.assertNotIn("window.addEventListener('pointerdown', unlock", HTML)
         self.assertIn("$('micState').onclick", HTML)
         self.assertIn("$('permRetry').onclick = unlock;", HTML)
+
+class ExitStopsMicTests(unittest.TestCase):
+    def test_exit_stops_mic(self):
+        self.assertIn("window.addEventListener('pagehide', stopMic);", HTML)
+        self.assertIn("document.addEventListener('visibilitychange'", HTML)
+        self.assertIn("if (document.hidden) stopMic();", HTML)
+        # A grant resolving after exit is dropped, not gone live.
+        self.assertIn("if (!micWanted || document.hidden)", HTML)
 
 if __name__ == "__main__":
     unittest.main()
