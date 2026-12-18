@@ -686,6 +686,12 @@
     if (!micStream) startMic();
   };
   window.addEventListener('pagehide', stopMic);
+  // Launcher exit: stop now, and mark any pending getUserMedia unwanted
+  // so a late grant is discarded (the launcher also destroys the iframe,
+  // which cancels the pending prompt itself).
+  window.addEventListener('message', e => {
+    if (e.data && e.data.type === 'launcher-service-exit') stopMic();
+  });
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) stopMic();
   });

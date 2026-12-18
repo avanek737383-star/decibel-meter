@@ -27,7 +27,7 @@ class HubRedesignTests(unittest.TestCase):
             self.assertIn(name, HTML)
 
     def test_version_tracker(self):
-        self.assertEqual((ROOT / "VERSION").read_text().strip(), "1.2.6")
+        self.assertEqual((ROOT / "VERSION").read_text().strip(), "1.2.7")
 
 class StatusContrastTests(unittest.TestCase):
     def test_zone_levels_theme_aware(self):
@@ -71,6 +71,7 @@ class ExitStopsMicTests(unittest.TestCase):
         self.assertIn("if (document.hidden) stopMic();", HTML)
         # A grant resolving after exit is dropped, not gone live.
         self.assertIn("if (!micWanted || document.hidden)", HTML)
+        self.assertIn("launcher-service-exit", HTML)
 
 if __name__ == "__main__":
     unittest.main()
